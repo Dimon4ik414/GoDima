@@ -115,24 +115,21 @@ func matchOrders(
 		return enum.Trade{}, enum.ErrPriceMismatch
 	}
 
-	// Определение объема сделки
-	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
+	// Определение объема сделки 
+	quantityTrade := min(buyOrder.Quantity, sellOrder.Quantity)
 	if quantityTrade <= 0 {
 		return enum.Trade{}, enum.ErrZeroQuantity
 	}
 
-	// Обновление остатков и статусов обоих ордеров в хранилище
-	updatedBuyOrder, err := storage.Update(buyID, modifiers.ModifierForOrder(quantityTrade))
+	// Атомарное обновление обоих ордеров одной операцией
+	err := storage.UpdatePair(sellID, buyID, modifiers.Mutate)
 	if err != nil {
-		logger.Error("Произошла ошибка при обновлении buyOrder", slog.Any("error", err))
-		return enum.Trade{}, fmt.Errorf("обновление buyOrder (%s): %w", buyID, err)
+		logger.Error("Произошла ошибка при обновлении пары ордеров", slog.Any("error", err))
+		return enum.Trade{}, fmt.Errorf("обновление пары (%s, %s): %w", sellID, buyID, err)
 	}
 
-	updatedSellOrder, err := storage.Update(sellID, modifiers.ModifierForOrder(quantityTrade))
-	if err != nil {
-		logger.Error("Произошла ошибка при обновлении sellOrder", slog.Any("error", err))
-		return enum.Trade{}, fmt.Errorf("обновление sellOrder (%s): %w", sellID, err)
-	}
+	updatedBuyOrder, _ := storage.Get(buyID)
+	updatedSellOrder, _ := storage.Get(sellID)
 
 	// Создание структуры сделки
 	trade := enum.Trade{
