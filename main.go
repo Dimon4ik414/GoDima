@@ -122,7 +122,7 @@ func matchOrders(
 	}
 
 	// Атомарное обновление обоих ордеров одной операцией
-	err := storage.UpdatePair(sellID, buyID, modifiers.Mutate)
+	err := storage.UpdatePair(sellID, buyID, modifiers.Mutate(quantityTrade))
 	if err != nil {
 		logger.Error("Произошла ошибка при обновлении пары ордеров", slog.Any("error", err))
 		return enum.Trade{}, fmt.Errorf("обновление пары (%s, %s): %w", sellID, buyID, err)
