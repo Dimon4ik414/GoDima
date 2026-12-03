@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 	"uuid"
+	"errors"
 )
 
 // sync.Mutex полностью блокирует доступ и для чтения и для записи.
@@ -69,6 +70,41 @@ func (store *Store[K, V]) Update(key K, modif func(V) V) (V, error) {
 
 	return updatedValue, nil
 }
+
+var (
+	ErrSameKey  = errors.New("ключи должны быть разными")
+	ErrNotFound = errors.New("ключ не найден")
+)
+
+func (store *Store[K, V]) UpdatePair(keySell, keyBuy K, mutate func(valueSell, valueBuy *V) error) error {
+
+	// Не даем обновлять один и тот же ключ дважды, чтобы не затереть данные
+	if keySell == keyBuy {
+		return ErrSameKey
+	}
+
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+
+	// Берем текущие значения; если хотя бы одного ключа нет — выходим
+	valueSell, okSell := store.items[keySell]
+	valueBuy, okBuy := store.items[keyBuy]
+	if !okSell || !okBuy {
+		return ErrNotFound
+	}
+
+	// Изменяем копии значений; при ошибке изменения в store не попадут
+	if err := mutate(&valueSell, &valueBuy); err != nil {
+		return err
+	}
+
+	// Сохраняем обновленные значения обратно в мапу
+	store.items[keySell] = valueSell
+	store.items[keyBuy] = valueBuy
+
+	return nil
+}
+
 
 type IndexedStorage[K comparable, V any] struct {
 	mutex sync.RWMutex
